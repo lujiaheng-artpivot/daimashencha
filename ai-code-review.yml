@@ -1,0 +1,163 @@
+# =============================================================================
+# 🤖 AI 代码审查 + 质量门禁 — GitHub Actions Workflow
+# =============================================================================
+# 触发条件: 每次 PR 到 main/develop 分支
+# 功能:
+#   1. TypeScript 类型检查
+#   2. ESLint 代码质量检查
+#   3. 单元测试 + 覆盖率
+#   4. AI 代码审查 (CodeRabbit / Qodo PR-Agent)
+#   5. Bundle 大小检查
+# =============================================================================
+
+name: '🔍 Code Quality & AI Review'
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [develop]
+
+# 取消同一 PR 的旧运行，节省资源
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # =========================================================================
+  # Job 1: 代码质量基础检查
+  # =========================================================================
+  quality-gate:
+    name: '🛡️ Quality Gate'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # TypeScript 严格类型检查
+      - name: '🔷 TypeScript Check'
+        run: npx tsc --noEmit --strict
+        continue-on-error: false
+
+      # ESLint 代码规范检查
+      - name: '📏 ESLint'
+        run: npx eslint . --ext .ts,.tsx --format json --output-file eslint-report.json || true
+
+      - name: Upload ESLint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eslint-report
+          path: eslint-report.json
+
+      # Prettier 格式检查（不自动修复，只报告）
+      - name: '💅 Prettier Check'
+        run: npx prettier --check "src/**/*.{ts,tsx,css,json}"
+
+  # =========================================================================
+  # Job 2: 测试 + 覆盖率
+  # =========================================================================
+  test:
+    name: '🧪 Test & Coverage'
+    runs-on: ubuntu-latest
+    needs: quality-gate
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: '🧪 Run Tests'
+        run: npx jest --coverage --coverageReporters=json-summary --coverageReporters=text
+        env:
+          CI: true
+
+      - name: '📊 Coverage Report'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
+  # =========================================================================
+  # Job 3: AI 代码审查 — Qodo PR-Agent (开源免费方案)
+  # =========================================================================
+  ai-review-qodo:
+    name: '🤖 AI Review (Qodo PR-Agent)'
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      issues: write
+      pull-requests: write
+      contents: read
+    steps:
+      - name: PR Agent Review
+        uses: Codium-ai/pr-agent@main
+        env:
+          OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # 自动执行: 审查 + 改进建议 + 文档检查
+          args: |
+            /review
+            /improve
+            /describe
+
+  # =========================================================================
+  # Job 4: AI 代码审查 — CodeRabbit (更强大，免费层可用)
+  # =========================================================================
+  # 💡 注意: CodeRabbit 通过 GitHub App 安装，不需要在 Actions 中配置
+  # 安装地址: https://github.com/apps/coderabbitai
+  # 安装后自动对每个 PR 进行审查，无需额外配置
+  #
+  # 如果你同时使用两个工具，可以保留两个都开启，对比审查质量后选择保留一个
+
+  # =========================================================================
+  # Job 5: Bundle 大小监控（防止 vibe coding 引入过大依赖）
+  # =========================================================================
+  bundle-check:
+    name: '📦 Bundle Size Check'
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: '📦 Analyze Bundle'
+        run: |
+          echo "## 📦 Bundle Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          # 列出 .next 产物大小
+          du -sh .next/ >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "Build output not found" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "检查是否有异常大的 chunk 文件（>500KB）:" >> $GITHUB_STEP_SUMMARY
+          find .next -name "*.js" -size +500k -exec ls -lh {} \; >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "✅ 无异常大文件" >> $GITHUB_STEP_SUMMARY

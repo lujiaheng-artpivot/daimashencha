@@ -1,0 +1,31 @@
+{
+  // ==========================================================================
+  // 推荐的 VS Code 扩展 — Vibe Coding 代码维护工具链
+  // ==========================================================================
+  "recommendations": [
+    // 核心开发
+    "dbaeumer.vscode-eslint",              // ESLint
+    "esbenp.prettier-vscode",              // Prettier 格式化
+    "bradlc.vscode-tailwindcss",           // Tailwind CSS 智能提示
+
+    // TypeScript 增强
+    "yoavbls.pretty-ts-errors",            // 更友好的 TS 错误提示
+    "ms-vscode.vscode-typescript-next",    // TypeScript Nightly
+
+    // AI 辅助
+    "anthropic.claude-code",               // Claude Code IDE 扩展
+
+    // 代码质量
+    "streetsidesoftware.code-spell-checker", // 拼写检查
+    "wayou.vscode-todo-highlight",          // TODO 高亮
+    "sonarsource.sonarlint-vscode",         // SonarLint 本地检查
+    "usernamehw.errorlens",                 // 行内错误提示
+
+    // Git
+    "eamodio.gitlens",                      // Git 增强
+    "mhutchie.git-graph",                   // Git 分支可视化
+
+    // 文档
+    "bierner.markdown-preview-github-styles" // Markdown 预览
+  ]
+}
